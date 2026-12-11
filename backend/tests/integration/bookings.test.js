@@ -2,18 +2,25 @@ import request from "supertest";
 import mongoose from "mongoose";
 import app from "../../src/app.js";
 import User from "../../src/models/User.js";
+import Event from "../../src/models/Event.js";
+
 import {
   connectTestDB,
   clearTestDB,
   disconnectTestDB,
 } from "../helpers/db.js";
 
-const BOOKINGS_URL = "/api/bookings";
 const EVENTS_URL = "/api/events";
+const BOOKINGS_URL = "/api/bookings";
 
 let adminToken;
 let userToken;
 let secondUserToken;
+
+// Generate future or past dates
+const getDate = (days) => {
+  return new Date(Date.now() + days * 86400000).toISOString();
+};
 
 beforeAll(async () => {
   await connectTestDB();
@@ -69,7 +76,7 @@ afterAll(async () => {
   await disconnectTestDB();
 });
 
-// Verify standard error response
+// Check standard error response
 const expectError = (response, statusCode) => {
   expect(response.status).toBe(statusCode);
 
@@ -81,18 +88,25 @@ const expectError = (response, statusCode) => {
   });
 };
 
-// Create an event with the given number of seats
-const createEvent = async (totalSeats = 100) => {
+// Generate a valid but nonexistent ID
+const getNonexistentId = () => {
+  return new mongoose.Types.ObjectId().toString();
+};
+
+// Create an event with optional custom fields
+const createEvent = async (overrides = {}) => {
   const response = await request(app)
     .post(EVENTS_URL)
     .set("Authorization", `Bearer ${adminToken}`)
     .send({
-      title: "Tech Conference",
-      description: "A conference for developers",
-      date: new Date(Date.now() + 86400000).toISOString(),
-      location: "Nagpur",
-      totalSeats,
+      eventCode: "EVT001",
+      name: "Tech Conference",
+      venue: "Nagpur",
+      category: "conference",
+      date: getDate(5),
       price: 499,
+      availableSeats: 100,
+      ...overrides,
     });
 
   expect(response.status).toBe(201);
@@ -101,39 +115,49 @@ const createEvent = async (totalSeats = 100) => {
 };
 
 // Send a booking request
-const bookEvent = async (eventId, seats, token = userToken) => {
+const bookEvent = async (eventId, tickets, token = userToken) => {
   return request(app)
-    .post(BOOKINGS_URL)
+    .post(`${EVENTS_URL}/${eventId}/book`)
     .set("Authorization", `Bearer ${token}`)
-    .send({ eventId, seats });
+    .send({ tickets });
 };
 
 // Create a successful booking
-const createBooking = async (eventId, seats = 2, token = userToken) => {
-  const response = await bookEvent(eventId, seats, token);
+const createBooking = async (
+  eventId,
+  tickets = 2,
+  token = userToken
+) => {
+  const response = await bookEvent(eventId, tickets, token);
 
   expect(response.status).toBe(201);
 
   return response.body;
 };
 
-// Check remaining seats on an event
-const expectAvailableSeats = async (eventId, seats) => {
-  const response = await request(app)
-    .get(`${EVENTS_URL}/${eventId}`);
-
-  expect(response.status).toBe(200);
-  expect(response.body.availableSeats).toBe(seats);
+// Send a cancellation request
+const cancelBooking = async (bookingId, token = userToken) => {
+  return request(app)
+    .post(`${BOOKINGS_URL}/${bookingId}/cancel`)
+    .set("Authorization", `Bearer ${token}`);
 };
 
-describe("POST /api/bookings", () => {
-  // Authentication check
+// Check available seats directly from the database
+const expectAvailableSeats = async (eventId, seats) => {
+  const event = await Event.findById(eventId);
+
+  expect(event).not.toBeNull();
+  expect(event.availableSeats).toBe(seats);
+};
+
+describe("POST /api/events/:id/book", () => {
+  // Authentication
   it("should reject booking without a token", async () => {
     const event = await createEvent();
 
     const response = await request(app)
-      .post(BOOKINGS_URL)
-      .send({ eventId: event.id, seats: 2 });
+      .post(`${EVENTS_URL}/${event.id}/book`)
+      .send({ tickets: 2 });
 
     expectError(response, 401);
   });
@@ -145,33 +169,49 @@ describe("POST /api/bookings", () => {
     expectError(response, 400);
   });
 
-  // Invalid seat quantities
-  it.each([0, -2, 1.5])(
-    "should reject booking with %s seats",
-    async (seats) => {
+  // Invalid ticket quantities
+  it.each([0, -2, 1.5, "2", null, undefined])(
+    "should reject booking with %s tickets",
+    async (tickets) => {
       const event = await createEvent();
 
-      const response = await bookEvent(event.id, seats);
+      const response = await bookEvent(event.id, tickets);
 
       expectError(response, 400);
 
-      // Invalid booking must not reduce seats
+      // Seats must remain unchanged
       await expectAvailableSeats(event.id, 100);
     }
   );
 
   // Event does not exist
   it("should return 404 when the event does not exist", async () => {
-    const eventId = new mongoose.Types.ObjectId().toString();
-
-    const response = await bookEvent(eventId, 2);
+    const response = await bookEvent(getNonexistentId(), 2);
 
     expectError(response, 404);
   });
 
+  // Booking a past event is not allowed
+  it("should reject booking when the event has already started", async () => {
+    const event = await createEvent();
+
+    // Move the event date into the past
+    await Event.findByIdAndUpdate(event.id, {
+      date: getDate(-1),
+    });
+
+    const response = await bookEvent(event.id, 2);
+
+    expectError(response, 400);
+
+    await expectAvailableSeats(event.id, 100);
+  });
+
   // Insufficient seats
   it("should reject booking when not enough seats are available", async () => {
-    const event = await createEvent(2);
+    const event = await createEvent({
+      availableSeats: 2,
+    });
 
     const response = await bookEvent(event.id, 3);
 
@@ -191,17 +231,41 @@ describe("POST /api/bookings", () => {
     expect(response.body).toMatchObject({
       id: expect.any(String),
       eventId: event.id,
-      seats: 2,
+      tickets: 2,
       totalPrice: event.price * 2,
+      bookedAt: expect.any(String),
       status: "confirmed",
     });
 
+    // Check that bookedAt is a valid date
+    expect(
+      Number.isNaN(Date.parse(response.body.bookedAt))
+    ).toBe(false);
+
     await expectAvailableSeats(event.id, 98);
+
+    // Verify the booking was saved
+    const bookingsResponse = await request(app)
+      .get(`${BOOKINGS_URL}/me`)
+      .set("Authorization", `Bearer ${userToken}`);
+
+    expect(bookingsResponse.status).toBe(200);
+    expect(bookingsResponse.body).toHaveLength(1);
+
+    expect(bookingsResponse.body[0]).toMatchObject({
+      id: response.body.id,
+      tickets: 2,
+      totalPrice: event.price * 2,
+      bookedAt: response.body.bookedAt,
+      status: "confirmed",
+    });
   });
 
-  // Prevent overbooking during concurrent requests
-  it("should allow only one user to book the last 2 seats", async () => {
-    const event = await createEvent(2);
+  // Prevent concurrent overbooking
+  it("should allow only one user to book the last 2 tickets", async () => {
+    const event = await createEvent({
+      availableSeats: 2,
+    });
 
     const responses = await Promise.all([
       bookEvent(event.id, 2, userToken),
@@ -221,12 +285,13 @@ describe("POST /api/bookings", () => {
 
     expectError(failedResponse, 409);
 
+    // No seats should remain
     await expectAvailableSeats(event.id, 0);
   });
 });
 
 describe("GET /api/bookings/me", () => {
-  // Authentication check
+  // Authentication
   it("should reject requests without a token", async () => {
     const response = await request(app)
       .get(`${BOOKINGS_URL}/me`);
@@ -234,11 +299,15 @@ describe("GET /api/bookings/me", () => {
     expectError(response, 401);
   });
 
-  // Users should only see their own bookings
-  it("should return only the logged-in user's bookings", async () => {
+  // Return only the logged-in user's bookings
+  it("should return personal bookings with event details", async () => {
     const event = await createEvent();
 
-    const firstBooking = await createBooking(event.id, 2, userToken);
+    const firstBooking = await createBooking(
+      event.id,
+      2,
+      userToken
+    );
 
     const secondBooking = await createBooking(
       event.id,
@@ -256,44 +325,46 @@ describe("GET /api/bookings/me", () => {
 
     expect(response.body[0]).toMatchObject({
       id: firstBooking.id,
-      eventId: event.id,
-      seats: 2,
+      tickets: 2,
       totalPrice: event.price * 2,
+      bookedAt: expect.any(String),
       status: "confirmed",
+      event: {
+        id: event.id,
+        eventCode: event.eventCode,
+        name: event.name,
+        venue: event.venue,
+        category: event.category,
+        date: event.date,
+        price: event.price,
+        availableSeats: 95,
+      },
     });
 
+    // Another user's booking must not appear
     expect(response.body[0].id).not.toBe(secondBooking.id);
   });
 });
 
-describe("DELETE /api/bookings/:id", () => {
-  // Authentication check
+describe("POST /api/bookings/:id/cancel", () => {
+  // Authentication
   it("should reject cancellation without a token", async () => {
-    const event = await createEvent();
-    const booking = await createBooking(event.id);
-
     const response = await request(app)
-      .delete(`${BOOKINGS_URL}/${booking.id}`);
+      .post(`${BOOKINGS_URL}/${getNonexistentId()}/cancel`);
 
     expectError(response, 401);
   });
 
   // Invalid booking ID
-  it("should return 400 for an invalid booking ID", async () => {
-    const response = await request(app)
-      .delete(`${BOOKINGS_URL}/invalid-id`)
-      .set("Authorization", `Bearer ${userToken}`);
+  it("should reject an invalid booking ID", async () => {
+    const response = await cancelBooking("invalid-id");
 
     expectError(response, 400);
   });
 
   // Booking does not exist
   it("should return 404 when the booking does not exist", async () => {
-    const id = new mongoose.Types.ObjectId().toString();
-
-    const response = await request(app)
-      .delete(`${BOOKINGS_URL}/${id}`)
-      .set("Authorization", `Bearer ${userToken}`);
+    const response = await cancelBooking(getNonexistentId());
 
     expectError(response, 404);
   });
@@ -303,13 +374,44 @@ describe("DELETE /api/bookings/:id", () => {
     const event = await createEvent();
     const booking = await createBooking(event.id);
 
-    const response = await request(app)
-      .delete(`${BOOKINGS_URL}/${booking.id}`)
-      .set("Authorization", `Bearer ${secondUserToken}`);
+    const response = await cancelBooking(
+      booking.id,
+      secondUserToken
+    );
 
     expectError(response, 403);
 
     await expectAvailableSeats(event.id, 98);
+  });
+
+  // Cancellation after event start is not allowed
+  it("should reject cancellation when the event has already started", async () => {
+    const event = await createEvent();
+    const booking = await createBooking(event.id);
+
+    // Move the event date into the past
+    await Event.findByIdAndUpdate(event.id, {
+      date: getDate(-1),
+    });
+
+    const response = await cancelBooking(booking.id);
+
+    expectError(response, 400);
+
+    // Seats must not be restored
+    await expectAvailableSeats(event.id, 98);
+
+    // Booking must remain confirmed
+    const bookingsResponse = await request(app)
+      .get(`${BOOKINGS_URL}/me`)
+      .set("Authorization", `Bearer ${userToken}`);
+
+    expect(bookingsResponse.status).toBe(200);
+
+    expect(bookingsResponse.body[0]).toMatchObject({
+      id: booking.id,
+      status: "confirmed",
+    });
   });
 
   // Successful cancellation
@@ -319,13 +421,30 @@ describe("DELETE /api/bookings/:id", () => {
 
     await expectAvailableSeats(event.id, 98);
 
-    const response = await request(app)
-      .delete(`${BOOKINGS_URL}/${booking.id}`)
-      .set("Authorization", `Bearer ${userToken}`);
+    const response = await cancelBooking(booking.id);
 
     expect(response.status).toBe(200);
 
+    expect(response.body).toMatchObject({
+      id: booking.id,
+      status: "cancelled",
+    });
+
+    // Seats must be restored
     await expectAvailableSeats(event.id, 100);
+
+    // Verify cancellation was saved
+    const bookingsResponse = await request(app)
+      .get(`${BOOKINGS_URL}/me`)
+      .set("Authorization", `Bearer ${userToken}`);
+
+    expect(bookingsResponse.status).toBe(200);
+    expect(bookingsResponse.body).toHaveLength(1);
+
+    expect(bookingsResponse.body[0]).toMatchObject({
+      id: booking.id,
+      status: "cancelled",
+    });
   });
 
   // Prevent double cancellation
@@ -333,18 +452,14 @@ describe("DELETE /api/bookings/:id", () => {
     const event = await createEvent();
     const booking = await createBooking(event.id);
 
-    const firstResponse = await request(app)
-      .delete(`${BOOKINGS_URL}/${booking.id}`)
-      .set("Authorization", `Bearer ${userToken}`);
+    const firstResponse = await cancelBooking(booking.id);
 
     expect(firstResponse.status).toBe(200);
 
-    const response = await request(app)
-      .delete(`${BOOKINGS_URL}/${booking.id}`)
-      .set("Authorization", `Bearer ${userToken}`);
+    const secondResponse = await cancelBooking(booking.id);
 
-    expect([400, 409]).toContain(response.status);
-    expectError(response, response.status);
+    expect([400, 409]).toContain(secondResponse.status);
+    expectError(secondResponse, secondResponse.status);
 
     // Seats must not be restored twice
     await expectAvailableSeats(event.id, 100);
