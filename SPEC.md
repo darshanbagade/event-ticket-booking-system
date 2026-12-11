@@ -28,7 +28,7 @@ All routes except registration and login require a valid JWT. JSON request and r
 
 | Method and path | Access | Input / behavior | Success |
 |---|---|---|---|
-| POST /api/auth/register | Public | name, email, password; reject role injection | 201 user without passwordHash |
+| POST /api/auth/register | Public | name, email, password; ignore any role in body (always assign "user") | 201 { token, user } (excluding password/passwordHash) |
 | POST /api/auth/login | Public | email, password | 200 { token, user } (user without passwordHash) |
 | POST /api/events | Admin | eventCode, name, venue, category, dateTime, ticketPrice, seatsAvailable | 201 event |
 | GET /api/events | Authenticated | Upcoming events sorted by dateTime then _id | 200 events |
