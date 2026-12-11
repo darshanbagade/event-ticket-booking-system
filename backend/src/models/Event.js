@@ -2,12 +2,23 @@ import mongoose from "mongoose";
 
 const eventSchema = new mongoose.Schema(
   {
-    title: {
+    eventCode: {
+      type: String,
+      required: true,
+      unique: true,
+      trim: true,
+    },
+    name: {
       type: String,
       required: true,
       trim: true,
     },
-    description: {
+    venue: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    category: {
       type: String,
       required: true,
       trim: true,
@@ -16,27 +27,16 @@ const eventSchema = new mongoose.Schema(
       type: Date,
       required: true,
     },
-    location: {
-      type: String,
-      required: true,
-      trim: true,
-    },
-    totalSeats: {
+    price: {
       type: Number,
       required: true,
-      min: 1,
-      validate: Number.isInteger,
+      min: 0,
     },
     availableSeats: {
       type: Number,
       required: true,
       min: 0,
-      validate: Number.isInteger,
-    },
-    price: {
-      type: Number,
-      required: true,
-      min: 0,
+      validate: Number.isSafeInteger,
     },
   },
   { timestamps: true }

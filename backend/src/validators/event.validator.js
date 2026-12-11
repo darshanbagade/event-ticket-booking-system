@@ -1,47 +1,77 @@
 import mongoose from "mongoose";
 import AppError from "../utils/AppError.js";
 
+// Throw a validation error
+const validationError = (message) => {
+  throw new AppError(message, 400, "VALIDATION_ERROR");
+};
+
+// Check non-empty strings
+const isValidString = (value) => {
+  return typeof value === "string" && value.trim().length > 0;
+};
+
+// Check valid dates
+const isValidDate = (value) => {
+  return typeof value === "string" &&
+    !Number.isNaN(Date.parse(value));
+};
+
+// Check valid prices
+const isValidPrice = (value) => {
+  return (
+    typeof value === "number" &&
+    Number.isFinite(value) &&
+    value >= 0 &&
+    Number(value.toFixed(2)) === value
+  );
+};
+
+// Validate event creation and update
 const validateEvent = (req, res, next) => {
   const {
-    title,
-    description,
+    eventCode,
+    name,
+    venue,
+    category,
     date,
-    location,
-    totalSeats,
     price,
+    availableSeats,
   } = req.body || {};
 
   // Validate required text fields
-  if (typeof title !== "string" || !title.trim()) {
-    throw new AppError("Title is required", 400, "VALIDATION_ERROR");
+  if (!isValidString(eventCode)) {
+    validationError("Invalid event code");
   }
 
-  if (typeof description !== "string" || !description.trim()) {
-    throw new AppError("Description is required", 400, "VALIDATION_ERROR");
+  if (!isValidString(name)) {
+    validationError("Invalid event name");
   }
 
-  if (typeof location !== "string" || !location.trim()) {
-    throw new AppError("Location is required", 400, "VALIDATION_ERROR");
+  if (!isValidString(venue)) {
+    validationError("Invalid venue");
   }
 
-  // Validate event date
-  if (typeof date !== "string" || Number.isNaN(Date.parse(date))) {
-    throw new AppError("Invalid event date", 400, "VALIDATION_ERROR");
+  if (!isValidString(category)) {
+    validationError("Invalid category");
   }
 
-  // Validate total seats
-  if (!Number.isSafeInteger(totalSeats) || totalSeats < 1) {
-    throw new AppError("Invalid total seats", 400, "VALIDATION_ERROR");
+  // Validate date
+  if (!isValidDate(date)) {
+    validationError("Invalid event date");
   }
 
   // Validate price
+  if (!isValidPrice(price)) {
+    validationError("Invalid price");
+  }
+
+  // Validate available seats
   if (
-    typeof price !== "number" ||
-    !Number.isFinite(price) ||
-    price < 0 ||
-    Number(price.toFixed(2)) !== price
+    !Number.isSafeInteger(availableSeats) ||
+    availableSeats < 0
   ) {
-    throw new AppError("Invalid price", 400, "VALIDATION_ERROR");
+    validationError("Invalid available seats");
   }
 
   next();
@@ -56,66 +86,79 @@ const validateEventId = (req, res, next) => {
   next();
 };
 
-// Validate only the fields provided for update
-const validateUpdateEvent = (req, res, next) => {
-  const body = req.body || {};
+// Validate search filters
+const validateSearch = (req, res, next) => {
+  const {
+    name,
+    venue,
+    category,
+    startDate,
+    endDate,
+    minPrice,
+    maxPrice,
+  } = req.query;
 
-  // Reject empty request body
-  if (Object.keys(body).length === 0) {
-    throw new AppError("Update body is empty", 400, "VALIDATION_ERROR");
-  }
-
-  const allowedFields = [
-    "title",
-    "description",
-    "date",
-    "location",
-    "price",
-  ];
-
-  // Prevent unknown fields and direct seat modifications
-  for (const field of Object.keys(body)) {
-    if (!allowedFields.includes(field)) {
-      throw new AppError(
-        `Cannot update ${field}`,
-        400,
-        "VALIDATION_ERROR"
-      );
+  // Validate optional text filters
+  for (const value of [name, venue, category]) {
+    if (value !== undefined && !isValidString(value)) {
+      validationError("Invalid search filter");
     }
   }
 
-  // Validate text fields if provided
-  for (const field of ["title", "description", "location"]) {
+  // Validate date filters
+  if (startDate !== undefined && !isValidDate(startDate)) {
+    validationError("Invalid start date");
+  }
+
+  if (endDate !== undefined && !isValidDate(endDate)) {
+    validationError("Invalid end date");
+  }
+
+  // Validate date range
+  if (
+    startDate !== undefined &&
+    endDate !== undefined &&
+    new Date(startDate) > new Date(endDate)
+  ) {
+    validationError("Invalid date range");
+  }
+
+  // Query parameters arrive as strings
+  for (const value of [minPrice, maxPrice]) {
     if (
-      field in body &&
-      (typeof body[field] !== "string" || !body[field].trim())
+      value !== undefined &&
+      (!isValidString(value) || !isValidPrice(Number(value)))
     ) {
-      throw new AppError(`Invalid ${field}`, 400, "VALIDATION_ERROR");
+      validationError("Invalid price filter");
     }
   }
 
-  // Validate date if provided
+  // Validate price range
   if (
-    "date" in body &&
-    (typeof body.date !== "string" || Number.isNaN(Date.parse(body.date)))
+    minPrice !== undefined &&
+    maxPrice !== undefined &&
+    Number(minPrice) > Number(maxPrice)
   ) {
-    throw new AppError("Invalid event date", 400, "VALIDATION_ERROR");
-  }
-
-  // Validate price if provided
-  if (
-    "price" in body &&
-    (
-      typeof body.price !== "number" ||
-      !Number.isFinite(body.price) ||
-      body.price < 0 ||
-      Number(body.price.toFixed(2)) !== body.price
-    )
-  ) {
-    throw new AppError("Invalid price", 400, "VALIDATION_ERROR");
+    validationError("Invalid price range");
   }
 
   next();
 };
 
-export { validateEvent, validateEventId, validateUpdateEvent };
+// Validate additional seats
+const validateAddSeats = (req, res, next) => {
+  const { seats } = req.body || {};
+
+  if (!Number.isSafeInteger(seats) || seats <= 0) {
+    validationError("Seats must be a positive integer");
+  }
+
+  next();
+};
+
+export {
+  validateEvent,
+  validateEventId,
+  validateSearch,
+  validateAddSeats,
+};

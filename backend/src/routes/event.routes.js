@@ -8,49 +8,74 @@ import {
 import {
   validateEvent,
   validateEventId,
-  validateUpdateEvent,
+  validateSearch,
+  validateAddSeats,
 } from "../validators/event.validator.js";
 
 import {
   createEventController,
   getEventsController,
+  searchEventsController,
   getEventByIdController,
   updateEventController,
   deleteEventController,
+  addSeatsController,
 } from "../controllers/event.controller.js";
 
 const router = express.Router();
 
+// All event routes require authentication
+router.use(authenticate);
+
 // Create event - admin only
 router.post(
   "/",
-  authenticate,
   requireAdmin,
   validateEvent,
   createEventController
 );
 
-// Public routes
+// Get upcoming events
 router.get("/", getEventsController);
-router.get("/:id", validateEventId, getEventByIdController);
+
+// Search must come before /:id
+router.get(
+  "/search",
+  validateSearch,
+  searchEventsController
+);
+
+// Get event by ID
+router.get(
+  "/:id",
+  validateEventId,
+  getEventByIdController
+);
 
 // Update event - admin only
-router.patch(
+router.put(
   "/:id",
-  authenticate,
   requireAdmin,
   validateEventId,
-  validateUpdateEvent,
+  validateEvent,
   updateEventController
 );
 
 // Delete event - admin only
 router.delete(
   "/:id",
-  authenticate,
   requireAdmin,
   validateEventId,
   deleteEventController
+);
+
+// Add seats - admin only
+router.post(
+  "/:id/add-seats",
+  requireAdmin,
+  validateEventId,
+  validateAddSeats,
+  addSeatsController
 );
 
 export default router;
