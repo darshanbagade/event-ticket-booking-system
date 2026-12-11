@@ -29,12 +29,12 @@ const validateEvent = (req, res, next) => {
     throw new AppError("Invalid event date", 400, "VALIDATION_ERROR");
   }
 
-  // Seats must be a positive whole number
+  // Validate total seats
   if (!Number.isSafeInteger(totalSeats) || totalSeats < 1) {
     throw new AppError("Invalid total seats", 400, "VALIDATION_ERROR");
   }
 
-  // Price must be non-negative with maximum 2 decimal places
+  // Validate price
   if (
     typeof price !== "number" ||
     !Number.isFinite(price) ||
@@ -56,4 +56,66 @@ const validateEventId = (req, res, next) => {
   next();
 };
 
-export { validateEvent, validateEventId };
+// Validate only the fields provided for update
+const validateUpdateEvent = (req, res, next) => {
+  const body = req.body || {};
+
+  // Reject empty request body
+  if (Object.keys(body).length === 0) {
+    throw new AppError("Update body is empty", 400, "VALIDATION_ERROR");
+  }
+
+  const allowedFields = [
+    "title",
+    "description",
+    "date",
+    "location",
+    "price",
+  ];
+
+  // Prevent unknown fields and direct seat modifications
+  for (const field of Object.keys(body)) {
+    if (!allowedFields.includes(field)) {
+      throw new AppError(
+        `Cannot update ${field}`,
+        400,
+        "VALIDATION_ERROR"
+      );
+    }
+  }
+
+  // Validate text fields if provided
+  for (const field of ["title", "description", "location"]) {
+    if (
+      field in body &&
+      (typeof body[field] !== "string" || !body[field].trim())
+    ) {
+      throw new AppError(`Invalid ${field}`, 400, "VALIDATION_ERROR");
+    }
+  }
+
+  // Validate date if provided
+  if (
+    "date" in body &&
+    (typeof body.date !== "string" || Number.isNaN(Date.parse(body.date)))
+  ) {
+    throw new AppError("Invalid event date", 400, "VALIDATION_ERROR");
+  }
+
+  // Validate price if provided
+  if (
+    "price" in body &&
+    (
+      typeof body.price !== "number" ||
+      !Number.isFinite(body.price) ||
+      body.price < 0 ||
+      Number(body.price.toFixed(2)) !== body.price
+    )
+  ) {
+    throw new AppError("Invalid price", 400, "VALIDATION_ERROR");
+  }
+
+  next();
+};
+
+export { validateEvent, validateEventId, validateUpdateEvent };

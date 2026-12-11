@@ -57,4 +57,39 @@ const getEventById = async (id) => {
   return formatEvent(event);
 };
 
-export { createEvent, getEvents, getEventById };
+// Update only the provided fields
+const updateEvent = async (id, updates) => {
+  const event = await Event.findByIdAndUpdate(
+    id,
+    { $set: updates },
+    {
+      new: true,
+      runValidators: true,
+    }
+  );
+
+  if (!event) {
+    throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+  }
+
+  return formatEvent(event);
+};
+
+// Delete an event by ID
+const deleteEvent = async (id) => {
+  const event = await Event.findByIdAndDelete(id);
+
+  if (!event) {
+    throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+  }
+
+  return { message: "Event deleted successfully" };
+};
+
+export {
+  createEvent,
+  getEvents,
+  getEventById,
+  updateEvent,
+  deleteEvent,
+};

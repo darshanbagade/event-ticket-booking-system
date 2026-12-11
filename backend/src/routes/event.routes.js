@@ -1,4 +1,5 @@
 import express from "express";
+
 import {
   authenticate,
   requireAdmin,
@@ -7,17 +8,20 @@ import {
 import {
   validateEvent,
   validateEventId,
+  validateUpdateEvent,
 } from "../validators/event.validator.js";
 
 import {
   createEventController,
   getEventsController,
   getEventByIdController,
+  updateEventController,
+  deleteEventController,
 } from "../controllers/event.controller.js";
 
 const router = express.Router();
 
-// Admin-only route
+// Create event - admin only
 router.post(
   "/",
   authenticate,
@@ -29,5 +33,24 @@ router.post(
 // Public routes
 router.get("/", getEventsController);
 router.get("/:id", validateEventId, getEventByIdController);
+
+// Update event - admin only
+router.patch(
+  "/:id",
+  authenticate,
+  requireAdmin,
+  validateEventId,
+  validateUpdateEvent,
+  updateEventController
+);
+
+// Delete event - admin only
+router.delete(
+  "/:id",
+  authenticate,
+  requireAdmin,
+  validateEventId,
+  deleteEventController
+);
 
 export default router;

@@ -2,6 +2,8 @@ import {
   createEvent,
   getEvents,
   getEventById,
+  updateEvent,
+  deleteEvent,
 } from "../services/event.service.js";
 
 // Create event
@@ -34,8 +36,30 @@ const getEventByIdController = async (req, res, next) => {
   }
 };
 
+// Update event
+const updateEventController = async (req, res, next) => {
+  try {
+    const event = await updateEvent(req.params.id, req.body);
+    return res.status(200).json(event);
+  } catch (error) {
+    next(error);
+  }
+};
+
+// Delete event
+const deleteEventController = async (req, res, next) => {
+  try {
+    const result = await deleteEvent(req.params.id);
+    return res.status(200).json(result);
+  } catch (error) {
+    next(error);
+  }
+};
+
 export {
   createEventController,
   getEventsController,
   getEventByIdController,
+  updateEventController,
+  deleteEventController,
 };
