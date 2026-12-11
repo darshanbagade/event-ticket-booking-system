@@ -27,4 +27,20 @@ const validateRegister = (req, res, next) => {
   next();
 };
 
-export { validateRegister };
+const validateLogin = (req, res, next) => {
+  const { email, password } = req.body || {};
+
+  // Validate email
+  if (typeof email !== "string" || !email.trim()) {
+    throw new AppError("Email is required", 400, "VALIDATION_ERROR");
+  }
+
+  // Validate password
+  if (typeof password !== "string" || !password.trim()) {
+    throw new AppError("Password is required", 400, "VALIDATION_ERROR");
+  }
+
+  next();
+};
+
+export { validateRegister, validateLogin };

@@ -36,6 +36,11 @@ userSchema.pre("save", async function () {
   this.passwordHash = await bcrypt.hash(this.passwordHash, 10);
 });
 
+// Compare plain password with the stored hash
+userSchema.methods.comparePassword = async function (password) {
+  return bcrypt.compare(password, this.passwordHash);
+};
+
 const User = mongoose.model("User", userSchema);
 
 export default User;

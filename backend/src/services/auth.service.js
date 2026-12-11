@@ -61,4 +61,43 @@ const register = async ({ name, email, password }) => {
   };
 };
 
-export { register };
+const login = async ({ email, password }) => {
+  const normalizedEmail = email.trim().toLowerCase();
+
+  // Explicitly include passwordHash for verification
+  const user = await User.findOne({
+    email: normalizedEmail,
+  }).select("+passwordHash");
+
+  // Return the same error for invalid credentials
+  if (!user || !(await user.comparePassword(password))) {
+    throw new AppError(
+      "Invalid email or password",
+      401,
+      "INVALID_CREDENTIALS"
+    );
+  }
+
+  // Generate JWT
+  const token = jwt.sign(
+    {
+      userId: user._id.toString(),
+      role: user.role,
+    },
+    env.JWT_SECRET,
+    { expiresIn: env.JWT_EXPIRES_IN }
+  );
+
+  // Return only safe user fields
+  return {
+    token,
+    user: {
+      id: user._id.toString(),
+      name: user.name,
+      email: user.email,
+      role: user.role,
+    },
+  };
+};
+
+export { register, login };
