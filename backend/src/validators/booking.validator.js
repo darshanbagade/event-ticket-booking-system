@@ -1,22 +1,24 @@
 import mongoose from "mongoose";
 import AppError from "../utils/AppError.js";
 
+// Validate MongoDB ObjectId
+const validateId = (id, message) => {
+  if (!mongoose.isObjectIdOrHexString(id)) {
+    throw new AppError(message, 400, "INVALID_ID");
+  }
+};
+
 // Validate booking request
 const validateBooking = (req, res, next) => {
-  const { eventId, seats } = req.body || {};
+  const { tickets } = req.body || {};
 
-  // Validate event ID
-  if (
-    typeof eventId !== "string" ||
-    !mongoose.isObjectIdOrHexString(eventId)
-  ) {
-    throw new AppError("Invalid event ID", 400, "INVALID_ID");
-  }
+  // Event ID comes from URL
+  validateId(req.params.id, "Invalid event ID");
 
-  // Seats must be a positive whole number
-  if (!Number.isSafeInteger(seats) || seats < 1) {
+  // Tickets must be a positive whole number
+  if (!Number.isSafeInteger(tickets) || tickets < 1) {
     throw new AppError(
-      "Invalid seat quantity",
+      "Tickets must be a positive integer",
       400,
       "VALIDATION_ERROR"
     );
@@ -27,9 +29,7 @@ const validateBooking = (req, res, next) => {
 
 // Validate booking ID
 const validateBookingId = (req, res, next) => {
-  if (!mongoose.isObjectIdOrHexString(req.params.id)) {
-    throw new AppError("Invalid booking ID", 400, "INVALID_ID");
-  }
+  validateId(req.params.id, "Invalid booking ID");
 
   next();
 };

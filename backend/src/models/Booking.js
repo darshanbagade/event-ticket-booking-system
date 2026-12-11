@@ -12,7 +12,7 @@ const bookingSchema = new mongoose.Schema(
       ref: "Event",
       required: true,
     },
-    seats: {
+    tickets: {
       type: Number,
       required: true,
       min: 1,

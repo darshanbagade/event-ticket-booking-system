@@ -6,12 +6,25 @@ import AppError from "../utils/AppError.js";
 const formatBooking = (booking) => {
   return {
     id: booking._id.toString(),
-    userId: booking.user.toString(),
     eventId: booking.event.toString(),
-    seats: booking.seats,
+    tickets: booking.tickets,
     totalPrice: booking.totalPrice,
     bookedAt: booking.bookedAt.toISOString(),
     status: booking.status,
+  };
+};
+
+// Format event details
+const formatEvent = (event) => {
+  return {
+    id: event._id.toString(),
+    eventCode: event.eventCode,
+    name: event.name,
+    venue: event.venue,
+    category: event.category,
+    date: event.date.toISOString(),
+    price: event.price,
+    availableSeats: event.availableSeats,
   };
 };
 
@@ -20,11 +33,19 @@ const getActiveEvent = async (eventId) => {
   const event = await Event.findById(eventId);
 
   if (!event) {
-    throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+    throw new AppError(
+      "Event not found",
+      404,
+      "EVENT_NOT_FOUND"
+    );
   }
 
   if (event.date <= new Date()) {
-    throw new AppError("Event has started", 409, "EVENT_STARTED");
+    throw new AppError(
+      "Event has already started",
+      400,
+      "EVENT_STARTED"
+    );
   }
 
   return event;
@@ -40,16 +61,16 @@ const alreadyCancelledError = () => {
 };
 
 // Create a booking
-const createBooking = async (userId, { eventId, seats }) => {
-  // Reserve seats atomically
+const createBooking = async (userId, eventId, tickets) => {
+  // Reserve tickets atomically
   const event = await Event.findOneAndUpdate(
     {
       _id: eventId,
       date: { $gt: new Date() },
-      availableSeats: { $gte: seats },
+      availableSeats: { $gte: tickets },
     },
     {
-      $inc: { availableSeats: -seats },
+      $inc: { availableSeats: -tickets },
     },
     { new: true }
   );
@@ -69,20 +90,22 @@ const createBooking = async (userId, { eventId, seats }) => {
 
   try {
     // Calculate total price
-    const totalPrice = Number((event.price * seats).toFixed(2));
+    const totalPrice = Number(
+      (event.price * tickets).toFixed(2)
+    );
 
     // Save booking
     booking = await Booking.create({
       user: userId,
       event: eventId,
-      seats,
+      tickets,
       totalPrice,
       status: "confirmed",
     });
   } catch (error) {
-    // Rollback reserved seats
+    // Restore seats if booking creation fails
     await Event.findByIdAndUpdate(eventId, {
-      $inc: { availableSeats: seats },
+      $inc: { availableSeats: tickets },
     });
 
     throw error;
@@ -91,13 +114,24 @@ const createBooking = async (userId, { eventId, seats }) => {
   return formatBooking(booking);
 };
 
-// Get user's bookings
+// Get user's bookings with event details
 const getMyBookings = async (userId) => {
   const bookings = await Booking.find({
     user: userId,
-  }).sort({ bookedAt: -1 });
+  })
+    .populate("event")
+    .sort({ bookedAt: -1 });
 
-  return bookings.map(formatBooking);
+  return bookings.map((booking) => ({
+    id: booking._id.toString(),
+    tickets: booking.tickets,
+    totalPrice: booking.totalPrice,
+    bookedAt: booking.bookedAt.toISOString(),
+    status: booking.status,
+    event: booking.event
+      ? formatEvent(booking.event)
+      : null,
+  }));
 };
 
 // Find booking and verify ownership
@@ -132,6 +166,9 @@ const cancelBooking = async (bookingId, userId) => {
     throw alreadyCancelledError();
   }
 
+  // Reject cancellation after event start
+  await getActiveEvent(booking.event);
+
   // Atomically cancel the booking
   const cancelledBooking = await Booking.findOneAndUpdate(
     {
@@ -151,19 +188,21 @@ const cancelBooking = async (bookingId, userId) => {
   }
 
   try {
-    // Restore seats before the event starts
+    // Restore seats only before event start
     const event = await Event.findOneAndUpdate(
       {
         _id: cancelledBooking.event,
         date: { $gt: new Date() },
       },
       {
-        $inc: { availableSeats: cancelledBooking.seats },
+        $inc: {
+          availableSeats: cancelledBooking.tickets,
+        },
       },
       { new: true }
     );
 
-    // Identify why seat restoration failed
+    // Check why seat restoration failed
     if (!event) {
       await getActiveEvent(cancelledBooking.event);
 
@@ -174,7 +213,7 @@ const cancelBooking = async (bookingId, userId) => {
       );
     }
   } catch (error) {
-    // Rollback booking status
+    // Restore booking status if seat restoration fails
     await Booking.findOneAndUpdate(
       {
         _id: bookingId,

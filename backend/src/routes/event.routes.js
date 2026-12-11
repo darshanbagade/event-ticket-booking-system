@@ -22,6 +22,14 @@ import {
   addSeatsController,
 } from "../controllers/event.controller.js";
 
+import {
+  validateBooking,
+} from "../validators/booking.validator.js";
+
+import {
+  createBookingController,
+} from "../controllers/booking.controller.js";
+
 const router = express.Router();
 
 // All event routes require authentication
@@ -76,6 +84,13 @@ router.post(
   validateEventId,
   validateAddSeats,
   addSeatsController
+);
+
+// Book tickets - authenticated user
+router.post(
+  "/:id/book",
+  validateBooking,
+  createBookingController
 );
 
 export default router;
