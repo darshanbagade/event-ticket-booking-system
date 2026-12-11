@@ -7,10 +7,7 @@ import {
 // Create booking
 const createBookingController = async (req, res, next) => {
   try {
-    const booking = await createBooking(
-      req.user.userId,
-      req.body
-    );
+    const booking = await createBooking(req.user.userId, req.body);
 
     return res.status(201).json(booking);
   } catch (error) {
@@ -18,7 +15,7 @@ const createBookingController = async (req, res, next) => {
   }
 };
 
-// Get logged-in user's bookings
+// Get user's bookings
 const getMyBookingsController = async (req, res, next) => {
   try {
     const bookings = await getMyBookings(req.user.userId);

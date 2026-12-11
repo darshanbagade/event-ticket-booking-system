@@ -2,7 +2,7 @@ import Booking from "../models/Booking.js";
 import Event from "../models/Event.js";
 import AppError from "../utils/AppError.js";
 
-// Format booking response consistently
+// Format booking response
 const formatBooking = (booking) => {
   return {
     id: booking._id.toString(),
@@ -15,9 +15,33 @@ const formatBooking = (booking) => {
   };
 };
 
+// Find event and check whether it has started
+const getActiveEvent = async (eventId) => {
+  const event = await Event.findById(eventId);
+
+  if (!event) {
+    throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
+  }
+
+  if (event.date <= new Date()) {
+    throw new AppError("Event has started", 409, "EVENT_STARTED");
+  }
+
+  return event;
+};
+
+// Already cancelled error
+const alreadyCancelledError = () => {
+  return new AppError(
+    "Booking already cancelled",
+    409,
+    "ALREADY_CANCELLED"
+  );
+};
+
 // Create a booking
 const createBooking = async (userId, { eventId, seats }) => {
-  // Atomically reserve seats to prevent overbooking
+  // Reserve seats atomically
   const event = await Event.findOneAndUpdate(
     {
       _id: eventId,
@@ -30,17 +54,9 @@ const createBooking = async (userId, { eventId, seats }) => {
     { new: true }
   );
 
-  // Find why the reservation failed
+  // Identify why reservation failed
   if (!event) {
-    const existingEvent = await Event.findById(eventId);
-
-    if (!existingEvent) {
-      throw new AppError("Event not found", 404, "EVENT_NOT_FOUND");
-    }
-
-    if (existingEvent.date <= new Date()) {
-      throw new AppError("Event has started", 409, "EVENT_STARTED");
-    }
+    await getActiveEvent(eventId);
 
     throw new AppError(
       "Not enough seats available",
@@ -52,7 +68,7 @@ const createBooking = async (userId, { eventId, seats }) => {
   let booking;
 
   try {
-    // Calculate price using the event's price at booking time
+    // Calculate total price
     const totalPrice = Number((event.price * seats).toFixed(2));
 
     // Save booking
@@ -64,7 +80,7 @@ const createBooking = async (userId, { eventId, seats }) => {
       status: "confirmed",
     });
   } catch (error) {
-    // Restore reserved seats if booking creation fails
+    // Rollback reserved seats
     await Event.findByIdAndUpdate(eventId, {
       $inc: { availableSeats: seats },
     });
@@ -75,7 +91,7 @@ const createBooking = async (userId, { eventId, seats }) => {
   return formatBooking(booking);
 };
 
-// Get only the logged-in user's bookings
+// Get user's bookings
 const getMyBookings = async (userId) => {
   const bookings = await Booking.find({
     user: userId,
@@ -84,15 +100,18 @@ const getMyBookings = async (userId) => {
   return bookings.map(formatBooking);
 };
 
-// Cancel a booking
-const cancelBooking = async (bookingId, userId) => {
+// Find booking and verify ownership
+const getOwnedBooking = async (bookingId, userId) => {
   const booking = await Booking.findById(bookingId);
 
   if (!booking) {
-    throw new AppError("Booking not found", 404, "BOOKING_NOT_FOUND");
+    throw new AppError(
+      "Booking not found",
+      404,
+      "BOOKING_NOT_FOUND"
+    );
   }
 
-  // Only the booking owner can cancel
   if (booking.user.toString() !== userId.toString()) {
     throw new AppError(
       "You cannot cancel this booking",
@@ -101,16 +120,19 @@ const cancelBooking = async (bookingId, userId) => {
     );
   }
 
-  // Prevent repeated cancellation
+  return booking;
+};
+
+// Cancel a booking
+const cancelBooking = async (bookingId, userId) => {
+  const booking = await getOwnedBooking(bookingId, userId);
+
+  // Reject repeated cancellation
   if (booking.status === "cancelled") {
-    throw new AppError(
-      "Booking already cancelled",
-      409,
-      "ALREADY_CANCELLED"
-    );
+    throw alreadyCancelledError();
   }
 
-  // Atomically change status to prevent double cancellation
+  // Atomically cancel the booking
   const cancelledBooking = await Booking.findOneAndUpdate(
     {
       _id: bookingId,
@@ -123,16 +145,13 @@ const cancelBooking = async (bookingId, userId) => {
     { new: true }
   );
 
+  // Prevent concurrent double cancellation
   if (!cancelledBooking) {
-    throw new AppError(
-      "Booking already cancelled",
-      409,
-      "ALREADY_CANCELLED"
-    );
+    throw alreadyCancelledError();
   }
 
   try {
-    // Restore seats only if the event has not started
+    // Restore seats before the event starts
     const event = await Event.findOneAndUpdate(
       {
         _id: cancelledBooking.event,
@@ -144,27 +163,18 @@ const cancelBooking = async (bookingId, userId) => {
       { new: true }
     );
 
+    // Identify why seat restoration failed
     if (!event) {
-      const existingEvent = await Event.findById(
-        cancelledBooking.event
-      );
-
-      if (!existingEvent) {
-        throw new AppError(
-          "Event not found",
-          404,
-          "EVENT_NOT_FOUND"
-        );
-      }
+      await getActiveEvent(cancelledBooking.event);
 
       throw new AppError(
-        "Event has started",
+        "Unable to restore seats",
         409,
-        "EVENT_STARTED"
+        "SEAT_RESTORE_FAILED"
       );
     }
   } catch (error) {
-    // Restore booking status if seat restoration fails
+    // Rollback booking status
     await Booking.findOneAndUpdate(
       {
         _id: bookingId,
