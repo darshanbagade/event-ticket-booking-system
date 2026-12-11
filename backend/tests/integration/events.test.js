@@ -198,3 +198,152 @@ describe("GET /api/events/:id", () => {
     expectError(response, 400);
   });
 });
+
+describe("PATCH /api/events/:id", () => {
+  // Authentication check
+  it("should reject updates without a token", async () => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .patch(`${EVENTS_URL}/${event.id}`)
+      .send({ title: "Updated Conference" });
+
+    expectError(response, 401);
+  });
+
+  // Authorization check
+  it("should reject normal users from updating events", async () => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .patch(`${EVENTS_URL}/${event.id}`)
+      .set("Authorization", `Bearer ${userToken}`)
+      .send({ title: "Updated Conference" });
+
+    expectError(response, 403);
+  });
+
+  // Invalid event ID
+  it("should return 400 for an invalid event ID", async () => {
+    const response = await request(app)
+      .patch(`${EVENTS_URL}/invalid-id`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ title: "Updated Conference" });
+
+    expectError(response, 400);
+  });
+
+  // Invalid update values
+  it.each([
+    ["negative price", { price: -100 }],
+    ["negative total seats", { totalSeats: -5 }],
+    ["negative available seats", { availableSeats: -5 }],
+  ])("should reject updates with %s", async (description, payload) => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .patch(`${EVENTS_URL}/${event.id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send(payload);
+
+    expectError(response, 400);
+  });
+
+  // Event does not exist
+  it("should return 404 when the event does not exist", async () => {
+    const id = new mongoose.Types.ObjectId().toString();
+
+    const response = await request(app)
+      .patch(`${EVENTS_URL}/${id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({ title: "Updated Conference" });
+
+    expectError(response, 404);
+  });
+
+  // Successful partial update
+  it.each([
+    ["title", { title: "Updated Conference" }],
+    ["price", { price: 699 }],
+  ])("should allow an admin to update %s", async (field, payload) => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .patch(`${EVENTS_URL}/${event.id}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send(payload);
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      ...event,
+      ...payload,
+    });
+
+    // Verify the update was saved
+    const getResponse = await request(app)
+      .get(`${EVENTS_URL}/${event.id}`);
+
+    expect(getResponse.status).toBe(200);
+    expect(getResponse.body).toMatchObject(payload);
+  });
+});
+
+describe("DELETE /api/events/:id", () => {
+  // Authentication check
+  it("should reject deletion without a token", async () => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .delete(`${EVENTS_URL}/${event.id}`);
+
+    expectError(response, 401);
+  });
+
+  // Authorization check
+  it("should reject normal users from deleting events", async () => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .delete(`${EVENTS_URL}/${event.id}`)
+      .set("Authorization", `Bearer ${userToken}`);
+
+    expectError(response, 403);
+  });
+
+  // Invalid event ID
+  it("should return 400 for an invalid event ID", async () => {
+    const response = await request(app)
+      .delete(`${EVENTS_URL}/invalid-id`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expectError(response, 400);
+  });
+
+  // Event does not exist
+  it("should return 404 when the event does not exist", async () => {
+    const id = new mongoose.Types.ObjectId().toString();
+
+    const response = await request(app)
+      .delete(`${EVENTS_URL}/${id}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expectError(response, 404);
+  });
+
+  // Successful deletion
+  it("should allow an admin to delete an event", async () => {
+    const event = await createEvent();
+
+    const response = await request(app)
+      .delete(`${EVENTS_URL}/${event.id}`)
+      .set("Authorization", `Bearer ${adminToken}`);
+
+    expect(response.status).toBe(200);
+
+    // Verify the event no longer exists
+    const getResponse = await request(app)
+      .get(`${EVENTS_URL}/${event.id}`);
+
+    expectError(getResponse, 404);
+  });
+});
