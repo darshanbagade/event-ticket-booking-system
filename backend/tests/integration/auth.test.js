@@ -6,7 +6,7 @@ import {
     disconnectTestDB
 } from '../helpers/db.js';
 
-const REGISTER_URL = "/api/auth/reister";
+const REGISTER_URL = "/api/auth/register";
 
 const validUser= {
     name:"Test user",
@@ -17,6 +17,10 @@ const validUser= {
 beforeAll( async() => {
     await connectTestDB();
 }, 30000);
+
+beforeEach(async () => {
+  await clearTestDB();
+});
 
 afterAll( async() => {
     await disconnectTestDB();
