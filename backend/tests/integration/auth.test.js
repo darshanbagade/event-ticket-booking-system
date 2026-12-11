@@ -149,3 +149,120 @@ describe("POST /api/auth/register", () => {
     expect(response.body.user.role).toBe("user");
   });
 });
+
+
+describe("POST /api/auth/login", () => {
+  const LOGIN_URL = "/api/auth/login";
+
+  // Register a user before testing login
+  const registerTestUser = async () => {
+    const response = await request(app)
+      .post(REGISTER_URL)
+      .send(validUser);
+
+    expect(response.status).toBe(201);
+
+    return response.body.user;
+  };
+
+  // Successful login
+  it("should login a registered user and return user details and token", async () => {
+    const registeredUser = await registerTestUser();
+
+    const response = await request(app)
+      .post(LOGIN_URL)
+      .send({
+        email: validUser.email,
+        password: validUser.password,
+      });
+
+    expect(response.status).toBe(200);
+
+    expect(response.body.user).toEqual({
+      id: registeredUser.id,
+      name: validUser.name,
+      email: validUser.email,
+      role: "user",
+    });
+
+    expect(response.body.token).toEqual(expect.any(String));
+    expect(response.body.token).not.toBe("");
+
+    expect(response.body.user).not.toHaveProperty("password");
+    expect(response.body.user).not.toHaveProperty("passwordHash");
+    expect(response.body).not.toHaveProperty("password");
+    expect(response.body).not.toHaveProperty("passwordHash");
+  });
+
+  // Case-insensitive email login
+  it("should login regardless of email case", async () => {
+    await registerTestUser();
+
+    const response = await request(app)
+      .post(LOGIN_URL)
+      .send({
+        email: "User@Test.com",
+        password: validUser.password,
+      });
+
+    expect(response.status).toBe(200);
+    expect(response.body.user.email).toBe(validUser.email);
+  });
+
+  // Incorrect password
+  it("should reject login with an incorrect password", async () => {
+    await registerTestUser();
+
+    const response = await request(app)
+      .post(LOGIN_URL)
+      .send({
+        email: validUser.email,
+        password: "wrongpassword",
+      });
+
+    expectError(response, 401);
+  });
+
+  // Prevent email enumeration through error responses
+  it("should return the same error for an unregistered email and wrong password", async () => {
+    await registerTestUser();
+
+    const wrongPasswordResponse = await request(app)
+      .post(LOGIN_URL)
+      .send({
+        email: validUser.email,
+        password: "wrongpassword",
+      });
+
+    const response = await request(app)
+      .post(LOGIN_URL)
+      .send({
+        email: "unknown@test.com",
+        password: validUser.password,
+      });
+
+    expectError(wrongPasswordResponse, 401);
+    expectError(response, 401);
+
+    expect(response.body).toEqual(wrongPasswordResponse.body);
+  });
+
+  // Required field validation
+  it.each(["email", "password"])(
+    "should reject login when %s is missing",
+    async (field) => {
+      const payload = {
+        email: validUser.email,
+        password: validUser.password,
+      };
+
+      delete payload[field];
+
+      const response = await request(app)
+        .post(LOGIN_URL)
+        .send(payload);
+
+      expectError(response, 400);
+    }
+  );
+});
