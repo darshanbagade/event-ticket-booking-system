@@ -1,0 +1,34 @@
+@import "tailwindcss";
+
+/* SeatCraft design tokens */
+@theme {
+  --color-mint: #ECFBF4;
+  --color-surface: #FFFFFF;
+  --color-forest: #03473C;
+  --color-lime: #D5FA70;
+  --color-emerald: #2C8C68;
+
+  --font-sans: "Plus Jakarta Sans", sans-serif;
+  --font-serif: "Playfair Display", serif;
+}
+
+/* Global styles */
+@layer base {
+  body {
+    @apply m-0 min-h-screen bg-mint font-sans text-forest antialiased;
+  }
+
+  h1,
+  h2,
+  h3 {
+    @apply font-serif;
+  }
+
+  button:not(:disabled) {
+    cursor: pointer;
+  }
+
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
