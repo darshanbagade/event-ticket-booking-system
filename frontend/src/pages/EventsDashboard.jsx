@@ -1,9 +1,13 @@
 import { useEffect, useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+
 import {
   AlertCircle,
   CalendarDays,
   SearchX,
   LoaderCircle,
+  CheckCircle2,
+  X,
 } from 'lucide-react';
 
 import {
@@ -11,14 +15,23 @@ import {
   searchEvents,
 } from '../api/events';
 
+import { useAuth } from '../context/AuthContext';
+
 import SearchFilterBar from '../components/SearchFilterBar';
 import EventCard from '../components/EventCard';
+import BookingModal from '../components/BookingModal';
 
 export default function EventsDashboard() {
+  const { isAuthenticated } = useAuth();
+  const navigate = useNavigate();
+
   const [events, setEvents] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState('');
   const [isSearching, setIsSearching] = useState(false);
+
+  const [selectedEvent, setSelectedEvent] = useState(null);
+  const [confirmation, setConfirmation] = useState('');
 
   const requestId = useRef(0);
 
@@ -94,6 +107,53 @@ export default function EventsDashboard() {
     return fetchEvents(getUpcomingEvents, false);
   }
 
+  // Only authenticated users can open the booking modal.
+  function handleBook(event) {
+    if (!isAuthenticated) {
+      navigate('/login');
+      return;
+    }
+
+    if (
+      event.availableSeats === 0 ||
+      new Date(event.date).getTime() <= Date.now()
+    ) {
+      return;
+    }
+
+    setConfirmation('');
+    setSelectedEvent(event);
+  }
+
+  function handleCloseBooking() {
+    setSelectedEvent(null);
+  }
+
+  // Update only the booked event after backend confirmation.
+  function handleBookingSuccess(booking) {
+    setEvents((previousEvents) =>
+      previousEvents.map((event) =>
+        event.id === booking.eventId
+          ? {
+              ...event,
+              availableSeats: Math.max(
+                0,
+                event.availableSeats - booking.tickets
+              ),
+            }
+          : event
+      )
+    );
+
+    setConfirmation(
+      `Booking confirmed! ${booking.tickets} ${
+        booking.tickets === 1 ? 'ticket' : 'tickets'
+      } booked successfully.`
+    );
+
+    setSelectedEvent(null);
+  }
+
   return (
     <main className="mx-auto w-full max-w-7xl px-4
                      pb-12 pt-8 sm:px-6 sm:pt-12 lg:px-8">
@@ -118,6 +178,39 @@ export default function EventsDashboard() {
           and discover what's happening next.
         </p>
       </header>
+
+      {/* Booking confirmation */}
+      {confirmation && (
+        <div
+          role="status"
+          className="mb-6 flex items-center gap-3
+                     rounded-2xl border border-emerald/20
+                     bg-white p-4 sm:p-5"
+        >
+          <div className="flex size-11 shrink-0 items-center
+                          justify-center rounded-full
+                          bg-mint text-emerald">
+            <CheckCircle2 size={23} aria-hidden="true" />
+          </div>
+
+          <p className="min-w-0 flex-1 text-sm font-semibold
+                        leading-relaxed text-forest
+                        wrap-break-word">
+            {confirmation}
+          </p>
+
+          <button
+            type="button"
+            onClick={() => setConfirmation('')}
+            aria-label="Dismiss confirmation"
+            className="flex size-11 shrink-0 items-center
+                       justify-center rounded-full
+                       text-forest/60 hover:bg-mint"
+          >
+            <X size={18} aria-hidden="true" />
+          </button>
+        </div>
+      )}
 
       <SearchFilterBar
         onSearch={handleSearch}
@@ -159,7 +252,7 @@ export default function EventsDashboard() {
               aria-hidden="true"
             />
 
-            <div>
+            <div className="min-w-0">
               <p className="font-semibold">
                 Something went wrong
               </p>
@@ -221,12 +314,23 @@ export default function EventsDashboard() {
                 <EventCard
                   key={event.id}
                   event={event}
+                  onBook={handleBook}
                 />
               ))}
             </div>
           </>
         )}
       </section>
+
+      {/* Mount the modal only when an event is selected. */}
+      {selectedEvent && (
+        <BookingModal
+          key={selectedEvent.id}
+          event={selectedEvent}
+          onClose={handleCloseBooking}
+          onSuccess={handleBookingSuccess}
+        />
+      )}
     </main>
   );
 }

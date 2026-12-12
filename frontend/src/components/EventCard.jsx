@@ -4,6 +4,7 @@ import {
   MapPin,
   Ticket,
   Users,
+  ArrowUpRight,
 } from 'lucide-react';
 
 const dateFormatter = new Intl.DateTimeFormat('en-IN', {
@@ -25,7 +26,7 @@ const priceFormatter = new Intl.NumberFormat('en-IN', {
   maximumFractionDigits: 2,
 });
 
-export default function EventCard({ event, bookingAction }) {
+export default function EventCard({ event, onBook }) {
   const {
     eventCode,
     name,
@@ -37,8 +38,11 @@ export default function EventCard({ event, bookingAction }) {
   } = event;
 
   const eventDate = new Date(date);
+
   const isSoldOut = availableSeats === 0;
   const isPast = eventDate.getTime() <= Date.now();
+
+  const isBookingDisabled = isSoldOut || isPast;
 
   return (
     <article
@@ -47,7 +51,8 @@ export default function EventCard({ event, bookingAction }) {
                  hover:shadow-md sm:p-6"
     >
       {/* Event identity */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center
+                      justify-between gap-2">
         <span className="inline-flex max-w-full items-center
                          rounded-full bg-mint px-3 py-1.5
                          text-xs font-semibold text-forest
@@ -125,7 +130,7 @@ export default function EventCard({ event, bookingAction }) {
               <div
                 className={`flex items-center gap-1.5 text-sm
                             font-semibold ${
-                  isSoldOut || isPast
+                  isBookingDisabled
                     ? 'text-forest/50'
                     : 'text-emerald'
                 }`}
@@ -145,12 +150,35 @@ export default function EventCard({ event, bookingAction }) {
           </div>
         </div>
 
-        {/* Booking action will be added in the next TDD slice. */}
-        {bookingAction && (
-          <div className="mt-5">
-            {bookingAction}
-          </div>
-        )}
+        {/* Booking action */}
+        <button
+          type="button"
+          onClick={() => onBook(event)}
+          disabled={isBookingDisabled}
+          className="mt-5 flex min-h-12 w-full items-center
+                     justify-between gap-3 rounded-full
+                     bg-forest py-2 pl-5 pr-2
+                     text-sm font-semibold text-white
+                     transition-opacity hover:opacity-90
+                     disabled:bg-forest/10
+                     disabled:text-forest/45
+                     disabled:opacity-100"
+        >
+          <span className="flex-1 text-center">
+            Book
+          </span>
+
+          <span
+            className={`flex size-9 shrink-0 items-center
+                        justify-center rounded-full ${
+              isBookingDisabled
+                ? 'bg-white/60 text-forest/40'
+                : 'bg-lime text-forest'
+            }`}
+          >
+            <ArrowUpRight size={19} aria-hidden="true" />
+          </span>
+        </button>
       </div>
     </article>
   );

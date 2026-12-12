@@ -140,6 +140,7 @@ function getEventCard(eventName = upcomingEvent.name) {
   const heading = screen.getByRole('heading', {
     name: eventName,
     exact: true,
+    level: 2,
   });
 
   const card = heading.closest('article');
