@@ -9,10 +9,12 @@ import {
 import { AuthProvider, useAuth } from './context/AuthContext';
 
 import Navbar from './components/Navbar';
+
 import Login from './pages/Login';
 import Register from './pages/Register';
 import EventsDashboard from './pages/EventsDashboard';
 import MyBookings from './pages/MyBookings';
+import AdminPanel from './pages/AdminPanel';
 
 // Restrict routes to authenticated users.
 function ProtectedRoute() {
@@ -39,18 +41,6 @@ function GuestRoute() {
   return isAuthenticated
     ? <Navigate to="/" replace />
     : <Outlet />;
-}
-
-// Temporary placeholder for the Admin TDD slice.
-function PagePlaceholder({ title }) {
-  return (
-    <main className="mx-auto max-w-7xl px-6 py-12">
-      <h1 className="font-serif text-4xl
-                     font-semibold text-forest">
-        {title}
-      </h1>
-    </main>
-  );
 }
 
 function AppRoutes() {
@@ -81,7 +71,7 @@ function AppRoutes() {
           <Route element={<AdminRoute />}>
             <Route
               path="/admin"
-              element={<PagePlaceholder title="Manage Events" />}
+              element={<AdminPanel />}
             />
           </Route>
         </Route>
