@@ -72,7 +72,7 @@ const createBooking = async (userId, eventId, tickets) => {
     {
       $inc: { availableSeats: -tickets },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   // Identify why reservation failed
@@ -179,7 +179,7 @@ const cancelBooking = async (bookingId, userId) => {
     {
       $set: { status: "cancelled" },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   // Prevent concurrent double cancellation
@@ -199,7 +199,7 @@ const cancelBooking = async (bookingId, userId) => {
           availableSeats: cancelledBooking.tickets,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
 
     // Check why seat restoration failed

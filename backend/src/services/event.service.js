@@ -155,7 +155,7 @@ const updateEvent = async (id, data) => {
       id,
       { $set: getEventData(data) },
       {
-        new: true,
+        returnDocument: 'after',
         runValidators: true,
       }
     );
@@ -189,7 +189,7 @@ const addSeats = async (id, seats) => {
     {
       $inc: { availableSeats: seats },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (!event) {
