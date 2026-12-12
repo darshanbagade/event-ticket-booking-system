@@ -7,9 +7,11 @@ import {
 } from 'react-router-dom';
 
 import { AuthProvider, useAuth } from './context/AuthContext';
+
 import Navbar from './components/Navbar';
 import Login from './pages/Login';
 import Register from './pages/Register';
+import EventsDashboard from './pages/EventsDashboard';
 
 // Restrict routes to authenticated users.
 function ProtectedRoute() {
@@ -65,7 +67,7 @@ function AppRoutes() {
         <Route element={<ProtectedRoute />}>
           <Route
             path="/"
-            element={<PagePlaceholder title="Upcoming Events" />}
+            element={<EventsDashboard />}
           />
 
           <Route
