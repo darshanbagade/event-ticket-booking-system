@@ -239,6 +239,42 @@ describe("GET /api/events", () => {
     expect(response.status).toBe(200);
     expect(response.body).toEqual([]);
   });
+
+  it("should reject creating an event with a past date", async () => {
+    const response = await request(app)
+      .post("/api/events")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        eventCode: "PAST001",
+        name: "Past Event",
+        venue: "Main Hall",
+        category: "Technology",
+        date: new Date(Date.now() - 86400000).toISOString(),
+        price: 500,
+        availableSeats: 50,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toMatch(/future/i);
+  });
+
+  it("should reject creating an event with the current date and time", async () => {
+    const response = await request(app)
+      .post("/api/events")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        eventCode: "NOW001",
+        name: "Current Time Event",
+        venue: "Main Hall",
+        category: "Technology",
+        date: new Date().toISOString(),
+        price: 500,
+        availableSeats: 50,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toMatch(/future/i);
+  });
 });
 
 describe("GET /api/events/search", () => {
@@ -520,6 +556,72 @@ describe("PUT /api/events/:id", () => {
     expect(response.status).toBe(200);
     expect(response.body.eventCode).toBe(event.eventCode);
     expect(response.body.price).toBe(799);
+  });
+
+  it("should reject updating an event to a past date", async () => {
+    const created = await request(app)
+      .post("/api/events")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        eventCode: "UPDP001",
+        name: "Future Event",
+        venue: "Main Hall",
+        category: "Technology",
+        date: new Date(Date.now() + 7 * 86400000).toISOString(),
+        price: 500,
+        availableSeats: 50,
+      });
+
+    const eventId = created.body.id || created.body._id;
+
+    const response = await request(app)
+      .put(`/api/events/${eventId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        eventCode: "UPDP001",
+        name: "Future Event",
+        venue: "Main Hall",
+        category: "Technology",
+        date: new Date(Date.now() - 86400000).toISOString(),
+        price: 500,
+        availableSeats: 50,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toMatch(/future/i);
+  });
+
+  it("should reject updating an event to the current date and time", async () => {
+    const created = await request(app)
+      .post("/api/events")
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        eventCode: "UPDN001",
+        name: "Future Event Two",
+        venue: "Main Hall",
+        category: "Technology",
+        date: new Date(Date.now() + 7 * 86400000).toISOString(),
+        price: 500,
+        availableSeats: 50,
+      });
+
+    const eventId = created.body.id || created.body._id;
+
+    const response = await request(app)
+      .put(`/api/events/${eventId}`)
+      .set("Authorization", `Bearer ${adminToken}`)
+      .send({
+        eventCode: "UPDN001",
+        name: "Future Event Two",
+        venue: "Main Hall",
+        category: "Technology",
+        date: new Date().toISOString(),
+        price: 500,
+        availableSeats: 50,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.error.message).toMatch(/future/i);
   });
 });
 

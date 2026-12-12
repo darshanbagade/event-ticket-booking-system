@@ -723,6 +723,22 @@ describe('Create Event', () => {
       eventCode: existingEvent.eventCode,
     });
   });
+  it('rejects creating an event with a past date', async () => {
+    const user = await renderLoadedAdmin();
+    const modal = await openCreateModal(user);
+    const pastYear = new Date().getFullYear() - 1;
+
+    await fillEventForm(user, modal, {
+      ...newEventForm,
+      date: `${pastYear}-06-15T10:00`,
+    });
+
+    await submitCreateEvent(user, modal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(modal.getByText(/date must be in the future/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+  });
 });
 
 describe('Update Event', () => {
@@ -940,6 +956,24 @@ describe('Update Event', () => {
       `/events/${existingEvent.id}`,
       'PUT'
     );
+  });
+  it('rejects updating an event to a past date', async () => {
+    const user = await renderLoadedAdmin();
+    const modal = await openEditModal(user);
+    const pastYear = new Date().getFullYear() - 1;
+    const dateInput = modal.getByLabelText(/^date$/i);
+
+    await user.clear(dateInput);
+    await user.type(dateInput, `${pastYear}-06-15T10:00`);
+
+    await submitUpdateEvent(user, modal);
+
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(modal.getByText(/date must be in the future/i)).toBeInTheDocument();
+    expect(screen.getByRole('dialog')).toBeInTheDocument();
+    expect(
+      getEventCard().getByText(formatDate(existingEvent.date), { exact: false })
+    ).toBeInTheDocument();
   });
 });
 
