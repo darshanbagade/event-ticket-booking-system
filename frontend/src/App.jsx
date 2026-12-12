@@ -12,6 +12,7 @@ import Navbar from './components/Navbar';
 import Login from './pages/Login';
 import Register from './pages/Register';
 import EventsDashboard from './pages/EventsDashboard';
+import MyBookings from './pages/MyBookings';
 
 // Restrict routes to authenticated users.
 function ProtectedRoute() {
@@ -40,11 +41,12 @@ function GuestRoute() {
     : <Outlet />;
 }
 
-// Temporary placeholder for upcoming TDD phases.
+// Temporary placeholder for the Admin TDD slice.
 function PagePlaceholder({ title }) {
   return (
     <main className="mx-auto max-w-7xl px-6 py-12">
-      <h1 className="font-serif text-4xl font-semibold text-forest">
+      <h1 className="font-serif text-4xl
+                     font-semibold text-forest">
         {title}
       </h1>
     </main>
@@ -72,7 +74,7 @@ function AppRoutes() {
 
           <Route
             path="/my-bookings"
-            element={<PagePlaceholder title="My Bookings" />}
+            element={<MyBookings />}
           />
 
           {/* Admin-only routes */}
@@ -84,7 +86,10 @@ function AppRoutes() {
           </Route>
         </Route>
 
-        <Route path="*" element={<Navigate to="/" replace />} />
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </>
   );

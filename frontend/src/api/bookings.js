@@ -6,3 +6,15 @@ export function bookEventTickets(eventId, tickets) {
     body: JSON.stringify({ tickets }),
   });
 }
+
+export function getMyBookings() {
+  return apiRequest('/bookings/me', {
+    method: 'GET',
+  });
+}
+
+export function cancelBooking(bookingId) {
+  return apiRequest(`/bookings/${bookingId}/cancel`, {
+    method: 'POST',
+  });
+}
