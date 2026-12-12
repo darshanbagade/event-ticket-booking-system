@@ -76,6 +76,8 @@ function validateForm(form) {
     errors.date = 'Date is required.';
   } else if (Number.isNaN(new Date(form.date).getTime())) {
     errors.date = 'Please enter a valid date.';
+  } else if (new Date(form.date).getTime() <= Date.now()) {
+    errors.date = 'Event date must be in the future';
   }
 
   const price = Number(form.price);

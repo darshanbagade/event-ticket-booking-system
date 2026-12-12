@@ -61,6 +61,11 @@ const validateEvent = (req, res, next) => {
     validationError("Invalid event date");
   }
 
+  // Reject past and current event dates
+  if (Date.parse(date) <= Date.now()) {
+    validationError("Event date must be in the future");
+  }
+
   // Validate price
   if (!isValidPrice(price)) {
     validationError("Invalid price");
