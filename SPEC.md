@@ -1,5 +1,7 @@
 # Event Ticket Booking System — Specification
 
+> **Design-stage document:** Written upfront before TDD implementation. During development, several details were simplified or renamed—specifically API fields (`date`, `price`, `availableSeats`, `startDate`/`endDate`), backend filenames (`User.js`, `Event.js`, `Booking.js`, `auth.middleware.js`), and concurrency control (direct atomic `findOneAndUpdate` + compensating rollback instead of an extra event mutation guard). Refer to [README.md](README.md) for the authoritative implemented API and architecture.
+
 ## Scope
 MERN application with JWT registration/login, admin event management, upcoming event listing/search, booking, seat addition, personal booking history and cancellation. No payment, refresh-token, refund, notification or seat-selection features.
 

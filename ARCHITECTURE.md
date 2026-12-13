@@ -1,5 +1,7 @@
 # Event Ticket Booking System — Architecture
 
+> **Design-stage document:** Written upfront before TDD implementation. During development, several details were simplified or renamed—specifically API fields (`date`, `price`, `availableSeats`, `startDate`/`endDate`), backend filenames (`User.js`, `Event.js`, `Booking.js`, `auth.middleware.js`), and concurrency control (direct atomic `findOneAndUpdate` + compensating rollback instead of an extra event mutation guard). Refer to [README.md](README.md) for the authoritative implemented API and architecture.
+
 ## Approach
 A modular monolith: React + Tailwind client, Express REST API, Mongoose and MongoDB (Atlas or standalone). Keep business rules in services and persistence in models. No microservices, queues, cache or separate repository layer required.
 
@@ -130,11 +132,10 @@ Use Jest + Supertest against a real, separate MongoDB test database (standalone 
 | 5 | Admin inventory and restrictions | Add seats, overflow, blocked direct edits, deletion/rescheduling with bookings |
 | 6 | Concurrency and rollback | Last seat, competing quantities, double cancellation, booking vs deletion/rescheduling, booking vs seat addition, duplicate codes, forced failure after first write |
 
-For concurrency tests, issue independent requests concurrently ; assert both HTTP results and final database state. For rollback tests, inject a controlled failure at the second write while keeping real MongoDB; verify successful compensation restores state. Also test failed compensation and guard contention. Do not rely on timing sleeps alone to prove races; coordinate operations where necessary.
+For concurrency tests, issue independent requests concurrently; assert both HTTP results and final database state. For rollback tests, inject a controlled failure at the second write while keeping real MongoDB; verify successful compensation restores state. Also test failed compensation and guard contention. Do not rely on timing sleeps alone to prove races; coordinate operations where necessary.
 
 ## Known limitations and decisions
 - Compensation is best-effort, not ACID; crash recovery requires manual reconciliation.
-- Request retries after a lost response may create duplicate bookings; idempotency keys are not in scope. 
+- Request retries after a lost response may create duplicate bookings; idempotency keys are not in scope.
 - Eligibility is evaluated at conditional operation time, not guaranteed at workflow completion. Server clocks must be accurate.
 - No pagination, payment, token refresh, audit history or capacity ceiling beyond safe integer range. seatsAvailable is inventory, not total venue capacity.
-
